@@ -1,2 +1,4 @@
 .DS_Store
 *.bak
+# Claude Code project notes: local only, never published
+CLAUDE.md
