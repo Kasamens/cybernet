@@ -21,5 +21,20 @@
   "prompt-injection": { "term": "Prompt injection", "def": "When text an AI reads (a web page, email or file) contains instructions that the AI mistakes for orders from its user." },
   "agent": { "term": "AI agent", "def": "An AI system that can take actions with tools, such as sending email, editing files or browsing, not just answer questions." },
   "checksum": { "term": "Checksum", "def": "A short fingerprint published alongside a file so you can check your download matches the original exactly." },
-  "retransmit": { "term": "Retransmission", "def": "Sending a packet again because the receiver reported it missing, or never confirmed it arrived." }
+  "retransmit": { "term": "Retransmission", "def": "Sending a packet again because the receiver reported it missing, or never confirmed it arrived." },
+  "cia": { "term": "CIA triad", "def": "Confidentiality (only the right people see it), integrity (nobody has changed it) and availability (it's there when you need it). Nothing to do with the spy agency." },
+  "ransomware": { "term": "Ransomware", "def": "Malicious software that locks your files and demands money to unlock them. Often it copies them first." },
+  "salt": { "term": "Salt", "def": "Random text added to each password before hashing, so two people with the same password get different hashes." },
+  "public-key": { "term": "Public-key cryptography", "def": "A pair of matching keys: a public one you can give to anyone and a private one you keep. What one does, only the other can undo or check." },
+  "signature": { "term": "Digital signature", "def": "A seal made with a private key. Anyone with the public key can check who made it and that nothing changed since." },
+  "authentication": { "term": "Authentication", "def": "Proving who you are, for example with a password, fingerprint or passkey." },
+  "authorization": { "term": "Authorization", "def": "Deciding what someone is allowed to do, once you know who they are." },
+  "least-privilege": { "term": "Least privilege", "def": "Giving each person or program only the access it needs, so a mistake or theft does less damage." },
+  "defence-in-depth": { "term": "Defence in depth", "def": "Stacking several different protections, so that when one fails another still stands." },
+  "zero-trust": { "term": "Zero trust", "def": "Checking every request for access, wherever it comes from, instead of trusting everything inside a network." },
+  "vulnerability": { "term": "Vulnerability", "def": "A mistake in software that someone could use to break in or cause harm." },
+  "exposure-window": { "term": "Exposure window", "def": "The time between a flaw becoming known and you installing the fix." },
+  "threat-model": { "term": "Threat model", "def": "A short plan: what you're protecting, from whom, how bad it would be, and what you'll do about it." },
+  "deepfake": { "term": "Deepfake", "def": "A realistic fake voice, picture or video of a person, made with AI." },
+  "supply-chain": { "term": "Supply chain", "def": "Everything other people made that ends up in your software: code packages, data, AI models and the tools that build it." }
 }

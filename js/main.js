@@ -3,6 +3,9 @@
 import { CN } from './engine.js';
 import '../scenes/catalog.js';
 import '../scenes/week1.js';
+import '../scenes/week2.js';
+import '../scenes/week3.js';
+import '../scenes/week4.js';
 import '../scenes/reviews.js';
 
 CN.start();

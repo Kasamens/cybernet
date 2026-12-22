@@ -179,7 +179,7 @@ These reuse the mental-models format:
 3. You pick one. The right pillar lights up with a light-trail, and wrong picks show a one-line hint.
 4. Each answer links back to its day.
 
-The day 28 capstone draws from all weeks, with 10 scenarios.
+The day 28 capstone draws from all weeks, with 10 scenarios, and ends with the 24 habits as a printable checklist.
 
 ---
 
@@ -301,3 +301,5 @@ It adds:
 3. Day 1 (Packets) as the reference scene, then Review 1.
 4. Progress, habits and the glossary.
 5. Remaining scenes, a week at a time, checking phone layout and both themes for each.
+
+All five steps are done: the 28 days were complete on 2026-12-23.

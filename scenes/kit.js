@@ -130,3 +130,59 @@ export function shortestPath(adj, from, to) {
   const path = []; for (let n = to; n != null; n = prev[n]) path.unshift(n);
   return path;
 }
+
+/** Everything a scene from week 2 on needs: floor, fog, devices, and helpers whose animation runs on the
+ * scene's own clock, so Pause and Step work on all of it. Add controls first, then call start(perFrame).
+ */
+export function world(ctx, { fog = [16, 42], floor = [30, 20] } = {}) {
+  const { THREE: T, glow: G, V } = ctx, S = ctx.scene;
+  S.fog = new T.Fog(0, ...fog);
+  S.add(G.grid(floor[0], floor[1], 1));
+  const live = [];
+  let timers = [];
+  const w = {
+    T, G, V, S, ui: ctx.ui, D: devices(ctx), narrow: ctx.narrow(),
+    put(o, x = 0, y = 0, z = 0) { o.position.set(x, y, z); S.add(o); return o; },
+    node: (shape, key, x, z, opts) => node(ctx, shape, key, x, z, opts),
+    cable(a, b, key = 'trust', opts) { const c = G.cable([a.clone().setY(0.12), b.clone().setY(0.12)], key, opts); S.add(c); return c; },
+    mover(opts) { const m = mover(ctx, opts); live.push(m); return m; },
+    flash(key) { const f = flash(ctx, key); live.push(f); return f; },
+    /** See-through surface (domes, shields, walls). */
+    glass(geo, key = 'trust', opacity = 0.14) {
+      const mat = new T.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, side: T.DoubleSide });
+      G.track(mat, key);
+      const m = new T.Mesh(geo, mat); m.setKey = k => G.recolor(mat, k); S.add(m); return m;
+    },
+    /** A number that eases towards .to (jumps when motion is reduced). */
+    spring(v = 0, rate = 5, use = null) {
+      const s = { v, to: v, update(dt) { if (s.v === s.to) return; s.v = ctx.reduce || Math.abs(s.to - s.v) < 0.001 ? s.to : s.v + (s.to - s.v) * Math.min(1, dt * rate); if (use) use(s.v); }, jump(x) { s.v = s.to = x; if (use) use(x); return s; } };
+      live.push(s); if (use) use(v); return s;
+    },
+    /** Moves any object (and its label) along waypoints. */
+    glide(obj, tag = null) {
+      let pts = [], seg = [], len = 0, d = 0, spd = 1, cb = null, on = false; const off = tag ? tag.pos.clone().sub(obj.position) : null;
+      const place = p => { obj.position.copy(p); if (tag) tag.pos.copy(p).add(off); };
+      const g = {
+        get active() { return on; },
+        at(p) { on = false; place(p); return g; },
+        go(points, speed = 3, done = null) { pts = [obj.position.clone(), ...points]; seg = []; len = 0; for (let i = 1; i < pts.length; i++) { const l = pts[i].distanceTo(pts[i - 1]); seg.push(l); len += l; } d = 0; spd = speed; cb = done; on = true; return g; },
+        update(dt) { if (!on) return; d += spd * dt; if (d < len) { place(along(pts, seg, d, ctx.reduce)); return; } place(pts[pts.length - 1]); on = false; const f = cb; cb = null; if (f) f(); },
+        stop() { on = false; cb = null; },
+      };
+      live.push(g); return g;
+    },
+    later(t, fn) { timers.push({ t, fn }); },
+    /** Cancel everything in flight. */
+    clear() { timers = []; live.forEach(m => { if (m.hide) m.hide(); else if (m.stop) m.stop(); }); },
+    start(perFrame) {
+      return makeClock(ctx, dt => {
+        live.forEach(m => m.update(dt));
+        const now = timers; timers = []; const due = [];
+        now.forEach(t => { if ((t.t -= dt) > 0) timers.push(t); else due.push(t); });
+        due.forEach(t => t.fn());
+        if (perFrame) perFrame(dt);
+      });
+    },
+  };
+  return w;
+}

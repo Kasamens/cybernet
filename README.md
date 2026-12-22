@@ -22,8 +22,9 @@ Then open http://localhost:8743.
 - `js/post.js`: bloom and floor reflections, on capable desktops in dark mode. Add `?fx=low` or `?fx=high` to the URL to force a tier.
 - `js/progress.js` and `js/glossary.js` (with `data/glossary.json`): progress stored only in localStorage, and tappable glossary terms.
 - `scenes/catalog.js`: metadata for all 28 days.
-- `scenes/week1.js`: built scenes.
-- `scenes/reviews.js`: the quizzes.
+- `scenes/week1.js` to `week4.js`: the 24 concept scenes and their lessons.
+- `scenes/reviews.js`: the three weekly reviews and the day 28 capstone, with its printable habit checklist.
+- `scenes/kit.js` and `scenes/devices.js`: shared scene helpers (`world()` is the starting point for a new scene) and the network device models.
 - `vendor/three/`: Three.js r187 (ES module) plus the `lines` addons. They're pinned, with checksums in `SHA256SUMS`.
 - `fonts/`: self-hosted WOFF2 files (Chakra Petch, Inter, JetBrains Mono, all under the OFL).
 

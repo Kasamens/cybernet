@@ -179,7 +179,58 @@ export function devices(ctx) {
       const legs = [-1, 1].map(x => { const l = G.lit(new T.CylinderGeometry(0.045 * s, 0.045 * s, 0.1 * s, 10), key, { idle: 1.3, peak: 2.4 }); l.position.set(x * 0.19 * s, h + 0.01 * s, 0); return l; });
       const hole = G.lit(new T.CircleGeometry(0.07 * s, 20), key, { idle: 1.6, peak: 2.6 }); hole.position.set(0, h * 0.56, d / 2 + 0.006);
       const slot = G.lit(new T.PlaneGeometry(0.05 * s, 0.15 * s), key, { idle: 1.6, peak: 2.6 }); slot.position.set(0, h * 0.4, d / 2 + 0.006);
-      return assemble([at(box(w, h, d, 0.07 * s, key, { idle: 1.1 }), 0, h / 2, 0), loop, ...legs, hole, slot], h * 1.6);
+      const g = assemble([at(box(w, h, d, 0.07 * s, key, { idle: 1.1 }), 0, h / 2, 0), loop, ...legs, hole, slot], h * 1.6);
+      const y0 = loop.position.y;
+      g.setOpen = v => { loop.position.set(v ? 0.19 * s : 0, y0 + (v ? 0.1 * s : 0), v ? 0.16 * s : 0); loop.rotation.y = v ? 1.1 : 0; legs[0].visible = !v; return g; };
+      return g;
+    },
+
+    /** A person: a plain rounded figure, like the user icon on a network diagram. */
+    person(key = 'trust', s = 1) {
+      s *= SIZE;
+      const v = [[0, 0], [0.31, 0], [0.33, 0.06], [0.3, 0.4], [0.24, 0.62], [0.13, 0.73], [0, 0.75]].map(([x, y]) => new T.Vector2(x * s, y * s));
+      const torso = G.wire(new T.LatheGeometry(v, 36), key, { edges: false }), head = at(G.wire(new T.SphereGeometry(0.2 * s, 28, 20), key, { edges: false }), 0, 0.98 * s, 0);
+      const ring = (r, y, t) => { const o = G.lit(new T.TorusGeometry(r * s, t * s, 6, 48), key, { idle: 0.8, peak: 2.8 }); o.rotation.x = Math.PI / 2; o.position.y = y * s; return o; };
+      return assemble([torso, head, ring(0.34, 0.05, 0.016), ring(0.15, 0.735, 0.013)], 1.2 * s);
+    },
+
+    /** An AI assistant: a small robot head on a stand, with a lit face. */
+    bot(key = 'trust', s = 1) {
+      s *= SIZE;
+      const w = 0.98 * s, h = 0.74 * s, d = 0.62 * s, y = 0.42 * s;
+      const stem = at(G.wire(new T.CylinderGeometry(0.13 * s, 0.34 * s, y, 28), key, { width: 1.1 }), 0, y / 2, 0);
+      const ears = [-1, 1].map(x => { const e = G.wire(new T.CylinderGeometry(0.13 * s, 0.13 * s, 0.09 * s, 20), key, { width: 1.1 }); e.rotation.z = Math.PI / 2; e.position.set(x * (w / 2 + 0.04 * s), y + h / 2, 0); return e; });
+      const mast = at(G.lit(new T.CylinderGeometry(0.012 * s, 0.012 * s, 0.2 * s, 8), key), 0, y + h + 0.1 * s, 0), tip = at(G.lit(new T.SphereGeometry(0.055 * s, 14, 10), key, { idle: 1.4, peak: 3 }), 0, y + h + 0.22 * s, 0);
+      return assemble([stem, at(box(w, h, d, 0.12 * s, key), 0, y + h / 2, 0), at(screen('face', w * 0.8, h * 0.74, key), 0, y + h / 2, d / 2 + 0.006), ...ears, mast, tip], y + h + 0.28 * s, { back: 0.1 });
+    },
+
+    /** A document: an upright page with lines of text. */
+    sheet(key = 'trust', s = 1) {
+      s *= SIZE;
+      const w = 0.66 * s, h = 0.86 * s, g = new T.Group(); g.rotation.x = -0.16;
+      const body = at(box(w, h, 0.05 * s, 0.022 * s, key, { idle: 0.8 }), 0, h / 2, 0), face = at(screen('doc', w * 0.9, h * 0.92, key), 0, h / 2, 0.031 * s);
+      g.add(body, face); g.setKey = k => { body.setKey(k); face.setKey(k); }; g.setEnergy = e => { body.setEnergy(e); face.setEnergy(e); };
+      return assemble([g], h);
+    },
+
+    /** An external drive: a flat box with an activity light. */
+    drive(key = 'trust', s = 1) {
+      s *= SIZE;
+      const w = 1 * s, h = 0.3 * s, d = 0.7 * s;
+      return assemble([at(box(w, h, d, 0.05 * s, key), 0, h / 2, 0), at(G.lit(new T.PlaneGeometry(w * 0.5, 0.025 * s), key), -0.12 * s, h * 0.5, d / 2 + 0.006), at(G.lit(new T.CircleGeometry(0.035 * s, 16), 'ok', { idle: 1.4 }), w * 0.36, h * 0.5, d / 2 + 0.006)], h, { back: d * 0.4 });
+    },
+
+    /** A key, lying along x with its bow on the left. Origin at its middle. */
+    key(key = 'ok', s = 1) {
+      const o = { idle: 1.2, peak: 2.6 }, t = 0.05 * s;
+      const bow = at(G.lit(new T.TorusGeometry(0.15 * s, 0.042 * s, 10, 28), key, o), -0.3 * s, 0, 0);
+      return assemble([bow, at(G.lit(new T.BoxGeometry(0.52 * s, t * 1.3, t), key, o), 0.1 * s, 0, 0), at(G.lit(new T.BoxGeometry(t * 1.2, 0.15 * s, t), key, o), 0.32 * s, -0.08 * s, 0), at(G.lit(new T.BoxGeometry(t * 1.2, 0.11 * s, t), key, o), 0.2 * s, -0.06 * s, 0)], 0.3 * s);
+    },
+
+    /** The patch drone: a small body with four rotor rings. */
+    drone(key = 'ok', s = 1) {
+      const rot = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => { const o = G.lit(new T.TorusGeometry(0.17 * s, 0.018 * s, 6, 30), key, { idle: 1.2, peak: 2.6 }); o.rotation.x = Math.PI / 2; o.position.set(x * 0.34 * s, 0.1 * s, z * 0.3 * s); return o; });
+      return assemble([box(0.5 * s, 0.17 * s, 0.42 * s, 0.05 * s, key), ...rot], 0.3 * s);
     },
 
     /** A data unit (packet or message): a glowing envelope, tipped back to face the camera. */
@@ -202,7 +253,7 @@ export function devices(ctx) {
 const texCache = {};
 function screenTexture(T, kind) {
   if (texCache[kind]) return texCache[kind];
-  const W = kind === 'phone' ? 128 : 256, H = kind === 'phone' ? 256 : kind === 'keys' ? 128 : 160;
+  const W = kind === 'phone' ? 128 : 256, H = kind === 'phone' ? 256 : kind === 'keys' ? 128 : kind === 'doc' ? 334 : kind === 'face' ? 180 : 160;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), grey = v => { g.fillStyle = `rgb(${v},${v},${v})`; };
   const bar = (x, y, w, h, v) => { grey(v); g.beginPath(); g.roundRect(x, y, w, h, Math.min(4, h / 2)); g.fill(); };
@@ -212,7 +263,11 @@ function screenTexture(T, kind) {
     bar(6 + 4 * 19, 6 + 4 * 24, 90, 17, 190);
   } else {
     const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#505050'); gr.addColorStop(1, '#262626'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    if (kind === 'desk') {
+    if (kind === 'doc') {
+      bar(26, 26, 130, 18, 255); [66, 88, 110, 132, 172, 194, 216, 256, 278, 300].forEach((y, i) => bar(26, y, [204, 188, 204, 120, 196, 204, 150, 204, 176, 90][i], 9, i % 4 ? 165 : 205));
+    } else if (kind === 'face') {
+      grey(18); g.fillRect(0, 0, W, H); grey(255); [80, 176].forEach(x => { g.beginPath(); g.roundRect(x - 17, 48, 34, 48, 17); g.fill(); }); bar(98, 126, 60, 11, 190);
+    } else if (kind === 'desk') {
       bar(16, 14, 224, 132, 48); bar(16, 14, 224, 16, 150); [24, 34, 44].forEach(x => bar(x, 19, 6, 6, 235));
       bar(28, 42, 70, 92, 105); [46, 60, 74, 88, 102].forEach((y, i) => bar(110, y, [112, 88, 120, 64, 96][i], 7, i ? 150 : 255)); bar(110, 118, 48, 15, 230);
     } else if (kind === 'phone') {

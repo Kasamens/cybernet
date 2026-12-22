@@ -498,10 +498,14 @@ function placeTags() {
     const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
     const dx = t.lead ? t.lead[0] : 0, dy = t.lead ? t.lead[1] : 0;
     t.el.style.visibility = behind ? 'hidden' : '';
-    t.el.style.transform = `translate(${(x + dx).toFixed(1)}px, ${(y + dy).toFixed(1)}px) translate(-50%, ${t.lead ? '-100%' : '-50%'})`;
+    // keep the whole label inside the stage (its size is only measured when its text changes)
+    const len = t.el.textContent.length;
+    if (len !== t.len) { t.len = len; t.tw = t.el.offsetWidth / 2 + 5; t.th = t.el.offsetHeight + 5; }
+    const up = t.lead ? 1 : 0.5, lx = Math.max(t.tw, Math.min(w - t.tw, x + dx)), ly = Math.max(t.th * up, Math.min(h - t.th * (1 - up) - (t.lead ? 4 : 0), y + dy));
+    t.el.style.transform = `translate(${lx.toFixed(1)}px, ${ly.toFixed(1)}px) translate(-50%, ${t.lead ? '-100%' : '-50%'})`;
     if (t.ln) {
       const [l, c] = t.ln.children;
-      l.setAttribute('x1', x.toFixed(1)); l.setAttribute('y1', y.toFixed(1)); l.setAttribute('x2', (x + dx).toFixed(1)); l.setAttribute('y2', (y + dy).toFixed(1));
+      l.setAttribute('x1', x.toFixed(1)); l.setAttribute('y1', y.toFixed(1)); l.setAttribute('x2', lx.toFixed(1)); l.setAttribute('y2', ly.toFixed(1));
       c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', y.toFixed(1));
       t.ln.style.visibility = behind ? 'hidden' : '';
     }

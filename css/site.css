@@ -120,6 +120,7 @@ h1 { font: 600 clamp(28px, 4vw, 40px)/1.1 var(--f-display); margin: 6px 0 4px; l
 .tag.threat { color: var(--threat); border-color: var(--threat); }
 .tag.ok { color: var(--ok); border-color: var(--ok); }
 .tag.alert { color: var(--alert); border-color: var(--alert); }
+.tag.muted { color: var(--muted); }
 .tag.bare { background: none; border: 0; padding: 0; }
 .tag[hidden] { display: none; }
 .stage-msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
@@ -253,3 +254,22 @@ footer.site { max-width: 720px; margin-top: 40px; color: var(--muted); font-size
 .tag { letter-spacing: .04em; }
 .tag.chunk { font-size: 11px; letter-spacing: 0; color: var(--muted); }
 @media (max-width: 900px) { .hud .rail { font-size: 10px; letter-spacing: .1em; } #hud-t { display: none; } }
+
+/* Capstone: the 24-habit checklist, and a clean printout of just that */
+.habit-list { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 10px; }
+.habit-list li { display: flex; gap: 12px; align-items: flex-start; margin: 0; }
+.habit-list .box { flex: none; width: 15px; height: 15px; margin-top: 4px; border: 1.5px solid var(--trust); border-radius: 3px; }
+.habit-list b { display: block; }
+@media print {
+  body:has(.habit-list) :not(:has(.habit-list)):not(.habit-list, .habit-list *, #checklist-h) { display: none !important; }
+  body:has(.habit-list), body:has(.habit-list) * { background: none !important; color: #000 !important; box-shadow: none !important; text-shadow: none !important; }
+  .habit-list { display: block; columns: 2; column-gap: 24px; font-size: 10pt; }
+  .habit-list li { break-inside: avoid; margin-bottom: 8px; }
+  .habit-list .box { border-color: #000; }
+  .habit-list a { text-decoration: none; }
+}
+
+/* Controls: text boxes, and long dropdowns on small screens */
+.ctl { max-width: 100%; }
+.ctl select { min-width: 0; flex: 0 1 auto; }
+.ctl input[type="text"] { font: 500 14px/1.2 var(--f-mono); color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; width: 17ch; }

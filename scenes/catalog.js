@@ -4,7 +4,7 @@
  */
 import { CN } from '../js/engine.js';
 
-const days = [
+export const days = [
   // Week 1 · How the network moves
   ['packets', 1, 1, 'Packets', 'Everything online travels in small, numbered pieces.',
     'Run a speed test, then explain the difference between latency and bandwidth to someone.',
