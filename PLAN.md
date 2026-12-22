@@ -224,17 +224,17 @@ All fonts are self-hosted WOFF2 in `/fonts`, with no Google Fonts request. That'
 - **Body:** Inter.
 - **Mono and readouts:** JetBrains Mono.
 
-### Glow and light (faked, everywhere)
-- Lines are drawn as a core plus a wider additive halo pass.
-- Nodes are emissive with a soft additive sprite.
-- Trails are fading polyline ribbons.
-- No post-processing bloom.
-- Everything is scaled by `--glow`, so daylight renders crisp ink lines.
+### Glow and light
+- Devices are lit metal in dark and paper in Daylight. They idle dim and wake as a packet comes near, and packets cast light on the floor and devices around them.
+- **High tier** (dark theme, desktop with a mouse): real bloom and a glossy, reflective floor, in our own small pipeline (`js/post.js`), so there are no extra vendored files.
+- **Low tier** (phones, touch screens, Daylight, or a machine that can't keep up): the same models, with core-plus-halo lines faking the glow. `?fx=high` or `?fx=low` forces a tier for testing.
+- Cables carry a flow of light, blocked or lost packets shatter, and encrypted text scrambles in its tunnel.
+- Everything is scaled by `--glow`, so Daylight renders crisp ink lines with soft shadows.
 
 ### Motion
 - Slow, purposeful pulses (packets 1–2 s per hop) and no constant jitter.
 - **`prefers-reduced-motion`:**
-  - No trails and no idle camera drift.
+  - No trails, shards, cable flow, dust or camera movement (glide-in, pointer lean and focus are all off).
   - Animations become discrete steps.
   - Every scene has a **Step** button anyway, so reduced motion loses nothing.
 - Rendering pauses when the stage is offscreen or the tab is hidden.
@@ -253,7 +253,9 @@ cybernet/
   favicon.svg
   css/site.css        tokens + layout (moved out of index.html now that it's bigger)
   js/engine.js        CN engine (ES module)
-  js/glow.js          neon line/halo/trail helpers
+  js/glow.js          the look library: lit materials, cables, floor, trails, shards, cloud
+  js/stage.js         lighting rigs, reflection maps and camera moves
+  js/post.js          bloom + floor reflection (high tier only)
   js/progress.js      localStorage progress + habits
   js/glossary.js      term popovers
   data/glossary.json
@@ -277,7 +279,8 @@ It adds:
 - `ctx.readout(key, label, value)`: writes to a visible readout panel next to the stage (the stage's `aria-describedby`), so screen-reader users can read live numbers on demand.
 - `ctx.announce(text)`: a separate polite live region for key events only ("packet 4 was lost"). Announcing every changing number would be noise.
 - `ctx.step(fn)`: registers the Step action used by reduced motion and keyboard users.
-- `ctx.glow`: line, halo and trail helpers from `glow.js`.
+- `ctx.glow`: materials, cables, trails and effects from `glow.js`.
+- `ctx.focus(point)`: lean the camera towards a key moment for a beat.
 
 ### Accessibility (fixes the mental-models gaps from day one)
 - The stage is `role="region"` with `aria-label` and `aria-describedby` pointing at the readout, **not** `role="img"`. The canvas itself is `aria-hidden`.

@@ -29,7 +29,7 @@ CN.register({
     routes.forEach(r => {
       r.seg = []; r.len = 0;
       for (let i = 1; i < r.pts.length; i++) { const l = r.pts[i].distanceTo(r.pts[i - 1]); r.seg.push(l); r.len += l; }
-      r.line = G.line(r.pts, 'trust', { width: 1.6 }); S.add(r.line);
+      r.line = G.cable(r.pts.map(p => p.clone().setY(0.2))); S.add(r.line);
     });
     const D = devices(ctx);
     const routers = [];
@@ -38,11 +38,10 @@ CN.register({
     }));
     const sender = D.laptop('trust', 1.25); sender.position.set(SND.x - 0.9, 0, 0); S.add(sender);
     const receiver = D.laptop('trust', 1.25); receiver.position.set(RCV.x + 0.9, 0, 0); S.add(receiver);
-    const rBloom = G.bloom('trust', 4.2, 0.22); rBloom.position.copy(receiver.position); S.add(rBloom);
-    ctx.tag('You', V(sender.position.x, 1.8, 0), 'trust');
+    ctx.tag('You', V(sender.position.x, 2.15, -0.4), 'trust');
     const FRIEND = narrow ? 'Friend' : 'Your friend';
-    const rTag = ctx.tag(FRIEND, V(receiver.position.x, 1.8, 0), 'trust');
-    if (!narrow) ctx.tag('Router', V(0, 1.05, 0), 'bare');
+    const rTag = ctx.tag(FRIEND, V(receiver.position.x, 2.15, -0.4), 'trust');
+    if (!narrow) ctx.tag('Router', V(0, 0.05, 1), 'bare');
     const busyTag = ctx.tag('Busy link · 3× slower', V(-2.2 * sx, 1.2, 0.2), 'threat').show(false);
 
     // ---- the receiver's inbox: one slot per packet, along the front ----
@@ -65,6 +64,7 @@ CN.register({
     const ringPool = Array.from({ length: 6 }, () => { const r = G.pulse('trust'); S.add(r.mesh); return r; });
     let ringI = 0;
     const rings = { fire: (p, k = 'trust') => ringPool[ringI++ % ringPool.length].fire(p, k) };
+    const shards = G.burst('alert'); S.add(shards.mesh);
     const lostMark = G.wire(new T.OctahedronGeometry(0.42), 'alert', { fill: 'surface' }); lostMark.visible = false; S.add(lostMark);
     const lostTag = ctx.tag('Lost', V(), 'alert').show(false);
     const req = { obj: D.envelope('trust', 0.8), state: 'idle', d: 0, seq: -1 };
@@ -79,7 +79,7 @@ CN.register({
     const rand = () => (rng = (rng * 16807) % 2147483647) / 2147483647;
 
     function layoutSlots() {
-      const gap = narrow ? 0.62 : 0.7, z = 5.4, x0 = -(N - 1) / 2 * gap;
+      const gap = narrow ? 0.62 : 0.7, z = 4.9, x0 = -(N - 1) / 2 * gap;
       slots.forEach((s, i) => {
         const on = i < N; s.g.visible = on; s.t.show(on && !narrow);
         s.g.position.set(x0 + i * gap, 0.3, z); s.t.pos.set(x0 + i * gap, -0.25, z + 0.35 + (i % 2) * 0.42);
@@ -110,7 +110,7 @@ CN.register({
         p.ring.visible = false;
       }
       layoutSlots();
-      slots.forEach((s, i) => { s.g.setKey('muted'); s.g.setFill('surface'); s.t.set(i < N ? '·' : ''); });
+      slots.forEach((s, i) => { s.g.setKey('muted'); s.g.setFill('surface'); s.g.setEnergy(0); s.pop = 0; s.t.set(i < N ? '·' : ''); });
       receiver.setKey('trust'); rTag.set(FRIEND).cls('trust');
       ctx.announce(`Sending “${MESSAGE}” as ${N} packets.`);
     }
@@ -136,6 +136,7 @@ CN.register({
           p.state = 'lost'; p.obj.visible = p.b.visible = false; p.tag.show(false); p.tr.hide();
           lostMark.position.copy(r.pts[1]).setY(1.1); lostMark.visible = true; lostT = 1.8;
           lostTag.pos.copy(r.pts[1]).setY(1.9); lostTag.set(`#${p.seq + 1} lost`).show(true);
+          shards.fire(lostMark.position, 'alert'); ctx.focus(lostMark.position);
           ctx.announce(`Packet ${p.seq + 1} was lost at a router.`);
           return;
         }
@@ -145,13 +146,13 @@ CN.register({
             got[p.seq] = true; order.push(p.seq);
             if (p.seq < maxSeen) outOfOrder++;
             maxSeen = Math.max(maxSeen, p.seq);
-            const s = slots[p.seq]; s.g.setKey('ok'); s.g.setFill('ok'); s.t.set(chunks[p.seq].replace(/ /g, '␣'));
+            const s = slots[p.seq]; s.g.setKey('ok'); s.g.setFill('ok'); s.g.setEnergy(1); s.pop = 1; s.t.set(chunks[p.seq].replace(/ /g, '␣'));
           }
           return;
         }
         const pos = pointAt(r, p.d, ctx.reduce);
         p.obj.position.copy(pos); p.b.position.copy(pos); p.obj.visible = true; p.b.visible = true;
-        p.tag.pos.copy(pos).setY(PY + 0.55); p.tag.set(p.resend ? `#${p.seq + 1} again` : `#${p.seq + 1}`).show(!narrow || p.resend);
+        p.tag.pos.copy(pos).setY(PY + 0.7); p.tag.set(p.resend ? `#${p.seq + 1} again` : `#${p.seq + 1}`).show(!narrow || p.resend);
         p.tr.progress(p.d / r.len);
         // a router ring pulses as each packet passes through it
         let wi = 0, acc = 0; while (wi < r.seg.length && acc + r.seg[wi] <= p.d) acc += r.seg[wi++];
@@ -175,6 +176,7 @@ CN.register({
         reqTag.pos.copy(pos).setY(PY + 0.7);
         if (req.d >= r.len) { req.state = 'idle'; req.obj.visible = false; reqTag.show(false); launchResend(req.seq); }
       }
+      slots.forEach(s => { if (s.pop > 0) { s.pop = Math.max(0, s.pop - dt * 2.4); s.g.scale.setScalar(ctx.reduce ? 1 : 1 + Math.sin(s.pop * Math.PI) * 0.45); } });
       if (lostT > 0 && (lostT -= dt) <= 0) { lostMark.visible = false; lostTag.show(false); }
       if (okT > 0 && (okT -= dt) <= 0) receiver.setKey('trust');
       if (lostMark.visible && !ctx.reduce) lostMark.rotation.y += dt * 3;
@@ -183,7 +185,7 @@ CN.register({
 
     function finish() {
       done = true; okT = 2.5;
-      receiver.setKey('ok'); rTag.set(narrow ? 'Done ✓' : 'Message complete ✓').cls('ok');
+      receiver.setKey('ok'); ctx.focus(V(RCV.x, 0.8, 1), 0.08); rTag.set(narrow ? 'Done ✓' : 'Message complete ✓').cls('ok');
       ctx.announce(`All ${N} packets arrived${outOfOrder ? `, ${outOfOrder} out of order,` : ' in order'}${resent ? ` with ${resent} re-sent` : ''}. Reassembled: ${MESSAGE}.`);
     }
 
@@ -212,7 +214,7 @@ CN.register({
     stepBtn.disabled = true;
     if (ctx.reduce) ui.note('Reduced motion is on: packets jump from router to router instead of gliding, and trails are off.');
 
-    ctx.fit(narrow ? 12.5 : 18.5, narrow ? 12.5 : 9, V(0, 0.4, 1.2), narrow ? V(0, 1.7, 1) : V(0, 1.15, 1));
+    ctx.fit(narrow ? 12.5 : 18, narrow ? 12.5 : 9.3, V(0, 0.35, 1.2), narrow ? V(0, 1.7, 1) : V(0, 0.95, 1));
     ctx.onFrame(dt => { if (running) advance(dt); });
     send();
     return { dispose() { pause.input.checked = false; } };
@@ -261,12 +263,12 @@ CN.register({
     const D = devices(ctx);
     const N = {};
     const R = { A: [-4.6, 0], B: [-1.4, -3], C: [-1.4, 3], F: [0.6, 0], D: [3, -3], E: [3, 3], G: [4.9, 0] };
-    Object.entries(R).forEach(([k, [x, z]]) => { N[k] = node(ctx, D.router(), 'trust', x * sx, z, { label: k, tagCls: 'bare', tagY: 1.05 }); });
+    Object.entries(R).forEach(([k, [x, z]]) => { N[k] = node(ctx, D.router(), 'trust', x * sx, z, { label: k, tagCls: 'bare', front: true }); });
     const HOSTS = {
       you: { x: -8, z: 0, ip: '192.0.2.10', name: 'You', via: 'A' },
-      shop: { x: 8, z: -3.4, ip: '203.0.113.7', name: 'Shop', via: 'D', server: true },
+      shop: { x: 8, z: -4, ip: '203.0.113.7', name: 'Shop', via: 'D', server: true },
       friend: { x: 8.3, z: 0, ip: '198.51.100.23', name: 'Friend', via: 'G' },
-      news: { x: 8, z: 3.4, ip: '203.0.113.80', name: 'News site', via: 'E', server: true },
+      news: { x: 7.5, z: 3.1, ip: '203.0.113.80', name: 'News site', via: 'E', server: true },
     };
     Object.entries(HOSTS).forEach(([k, h]) => {
       N[k] = node(ctx, h.server ? D.server('trust', 0.8) : D.laptop(), 'trust', h.x * sx, h.z, { label: narrow ? h.name : `${h.name}<br>${h.ip}`, tagCls: k === 'you' ? 'trust' : '' });
@@ -276,7 +278,7 @@ CN.register({
     const HOSTLINKS = Object.entries(HOSTS).map(([k, h]) => ({ a: k, b: h.via, cut: false, fixed: true }));
     [...LINKS, ...HOSTLINKS].forEach(l => {
       const pa = N[l.a].p.clone().setY(0.45), pb = N[l.b].p.clone().setY(0.45);
-      l.line = G.line([pa, pb], 'trust', { width: 1.6 }); S.add(l.line);
+      l.line = G.cable([pa.setY(0.2), pb.setY(0.2)]); S.add(l.line);
       l.mark = ctx.tag('✕ cut', pa.clone().lerp(pb, 0.5).setY(0.9), 'alert').show(false);
     });
     const linkName = l => `${l.a}–${l.b}`;
@@ -291,10 +293,11 @@ CN.register({
     let dest = 'shop', at = null, hops = 0, decision = '(none yet)', status = 'Ready';
     const pkt = mover(ctx, { key: 'text', glow: 'trust' });
     const lost = flash(ctx, 'alert');
+    const sparks = G.burst('alert', 24); S.add(sparks.mesh);
     const SPEED = 4;
 
     function highlight() {
-      [...LINKS, ...HOSTLINKS].forEach(l => { l.line.setKey(l.cut ? 'alert' : 'trust'); l.mark.show(l.cut); });
+      [...LINKS, ...HOSTLINKS].forEach(l => { l.line.setKey(l.cut ? 'alert' : 'trust'); l.line.setCut(l.cut); l.mark.show(l.cut); });
       const from = at || 'you';
       const path = shortestPath(adj(), from, dest);
       if (path) for (let i = 1; i < path.length; i++) findLink(path[i - 1], path[i]).line.setKey('ok');
@@ -315,7 +318,7 @@ CN.register({
       at = n; hops++;
       if (n === dest) {
         status = 'Delivered'; decision = `${HOSTS[dest].name} recognises its own address and accepts the packet.`;
-        N[n].look('ok'); at = null; highlight();
+        N[n].look('ok'); ctx.focus(N[n].p, 0.1); at = null; highlight();
         ctx.announce(`Delivered to ${HOSTS[dest].name} in ${hops} hops.`);
         return;
       }
@@ -343,6 +346,7 @@ CN.register({
     }
     function setCut(l, v) {
       l.cut = v; updateLinkBtn(); highlight();
+      if (v) { const mid = N[l.a].p.clone().lerp(N[l.b].p, 0.5).setY(0.3); sparks.fire(mid, 'alert'); ctx.focus(mid, 0.12); }
       ctx.announce(`Link ${linkName(l)} ${v ? 'cut' : 'restored'}.`);
     }
 
@@ -360,7 +364,7 @@ CN.register({
     ui.button('Restore all', () => { LINKS.forEach(l => { l.cut = false; }); updateLinkBtn(); highlight(); ctx.announce('All links restored.'); }, { ghost: true });
     makeClock(ctx, dt => { pkt.update(dt); lost.update(dt); });
 
-    ctx.fit(narrow ? 12.5 : 21, narrow ? 12 : 9.5, V(0, 0.4, 0.8), narrow ? V(0, 1.7, 1) : V(0, 1.2, 1));
+    ctx.fit(narrow ? 12.5 : 21, narrow ? 12 : 9.3, V(0.25, 0.5, 0.3), narrow ? V(0, 1.7, 1) : V(0, 0.95, 1));
     highlight();
   },
   body: `
@@ -410,10 +414,13 @@ CN.register({
       tld: node(ctx, D.server(), 'trust', 6.4 * sx, 0, { label: '.example servers' }),
       auth: node(ctx, D.server(), 'trust', 2.6 * sx, 4.4, { label: 'shop.example’s name server' }),
     };
+    const wires = {};
     const COST = { laptop: 8, root: 25, tld: 30, auth: 40 }; // one-way milliseconds to/from the resolver
     [['laptop', 'resolver'], ['resolver', 'root'], ['resolver', 'tld'], ['resolver', 'auth']].forEach(([a, b]) => {
-      S.add(G.line([P[a].p.clone().setY(0.05), P[b].p.clone().setY(0.05)], 'muted', { width: 1, halo: false }));
+      wires[a + b] = wires[b + a] = G.cable([P[a].p.clone().setY(0.08), P[b].p.clone().setY(0.08)], 'trust', { flow: 0.5 }); S.add(wires[a + b]);
     });
+    // the resolver's memory: a glowing card per remembered name, sinking as it nears its expiry
+    const cards = Object.keys(NAMES).map((k, i) => { const b = D.box(0.62, 0.12, 0.62, 0.03, 'ok', { fill: 'ok', idle: 1.4 }); b.position.set(P.resolver.p.x - 1.05, 0.1 + i * 0.2, 2.1); b.visible = false; S.add(b); return b; });
 
     let name = 'shop.example', cacheOn = true, cache = new Map(), simT = 0;
     let plan = [], qi = 0, wait = 0, busy = false, ms = 0, sent = 0, answer = '(none yet)', viaCache = false;
@@ -439,7 +446,7 @@ CN.register({
       ];
     }
     function lookup() {
-      plan = build(); qi = 0; wait = 0; busy = true; ms = 0; sent = 0; answer = '(waiting)';
+      Object.values(wires).forEach(w => w.setKey('trust')); plan = build(); qi = 0; wait = 0; busy = true; ms = 0; sent = 0; answer = '(waiting)';
       P.auth.tag.set(narrow ? 'Name server' : `${name}’s name server`);
       Object.values(P).forEach(n => n.look('trust'));
       next();
@@ -450,10 +457,10 @@ CN.register({
       const [a, b, text, kind] = plan[qi];
       const key = kind === 'a' ? 'ok' : kind === 'r' ? 'muted' : 'trust';
       msg.look(key, key === 'muted' ? 'trust' : key).tagClass(key === 'muted' ? '' : key);
-      P[b].look('trust');
+      P[b].look('trust'); wires[a + b].setKey(kind === 'a' ? 'ok' : 'trust');
       msg.go(arc(ctx, P[a].p.clone().setY(1.1), P[b].p.clone().setY(1.1), 1.4), 10, () => {
         ms += COST[a === 'resolver' ? b : a] || 8; sent++;
-        P[b].look(kind === 'a' ? 'ok' : 'trust');
+        P[b].look(kind === 'a' ? 'ok' : 'trust'); wires[a + b].setKey('trust');
         qi++; wait = 0.25;
       }, text);
     }
@@ -470,6 +477,8 @@ CN.register({
       msg.update(dt);
       if (busy && !msg.active && (wait -= dt) <= 0 && qi > 0) next();
       [...cache].forEach(([k, v]) => { if (v.expires <= simT) cache.delete(k); });
+      const live = [...cache.values()];
+      cards.forEach((c, i) => { c.visible = !!live[i]; if (live[i]) c.scale.set(1, 1, Math.max(0.12, (live[i].expires - simT) / TTL)); });
       P.resolver.tag.set(narrow ? `Resolver (${cache.size})` : `Resolver · cache: ${cache.size}`);
       report();
     }
@@ -486,7 +495,7 @@ CN.register({
     ui.toggle('Resolver cache', cacheOn, v => { cacheOn = v; if (!v) cache.clear(); });
     ui.button('Clear cache', () => { cache.clear(); ctx.announce('Cache cleared.'); }, { ghost: true });
     makeClock(ctx, advance);
-    ctx.fit(narrow ? 12.5 : 18, narrow ? 13 : 10.5, V(0, 0.8, 0.6), narrow ? V(0, 1.6, 1) : V(0, 1.1, 1));
+    ctx.fit(narrow ? 12.5 : 18, narrow ? 13 : 10, V(-0.2, 0.9, 0.5), narrow ? V(0, 1.6, 1) : V(0, 0.95, 1));
     report();
   },
   body: `
@@ -535,27 +544,31 @@ CN.register({
     const D = devices(ctx);
     const client = node(ctx, D.laptop('trust', 1.2), 'trust', -6.5 * sx, 0, { label: 'Your laptop', tagCls: 'trust' });
     const SX = 5.6 * sx;
-    const server = ctx.glow.wire(new T.BoxGeometry(2.2, 3.4, 2.6), 'trust', { fill: 'surface' });
-    server.position.set(SX + 1.1, 1.7, 0); S.add(server);
+    const server = D.box(2.2, 3.5, 2.6, 0.08, 'trust');
+    server.position.set(SX + 1.1, 1.75, 0); S.add(server);
     ctx.tag(narrow ? 'Server' : 'Server · shop.example', V(SX + 1.1, 3.9, 0), '');
-    const doorGeo = new T.BoxGeometry(1.1, 0.46, 0.12); // doors on the front face, so the camera sees them
     PORTS.forEach((p, i) => {
       p.y = 0.42 + i * 0.64;
-      p.door = G.wire(doorGeo, 'muted', { fill: 'surface' }); p.door.position.set(SX + 1.1, p.y, 1.32); S.add(p.door);
+      // a lit doorway in the cabinet, and a door hinged on its left edge that swings open when a service listens
+      p.glow = G.lit(new T.PlaneGeometry(1.06, 0.42), 'ok', { idle: 0.5, peak: 2.2 }); p.glow.position.set(SX + 1.1, p.y, 1.315); S.add(p.glow);
+      p.hinge = new T.Group(); p.hinge.position.set(SX + 0.55, p.y, 1.36); S.add(p.hinge); p.swing = p.open ? 1 : 0;
+      p.door = D.box(1.1, 0.46, 0.08, 0.02, 'muted'); p.door.position.set(0.55, 0, 0); p.hinge.add(p.door);
       p.tag = ctx.tag(String(p.n), V(SX - 0.45, p.y, 1.32), 'bare');
       p.at = V(SX + 0.5, p.y, 1.5);
     });
-    S.add(G.line([client.p.clone().setY(0.05), V(SX, 0.05, 0)], 'muted', { width: 1, halo: false }));
+    const wire = G.cable([client.p.clone().setY(0.1), V(SX, 0.1, 0)], 'trust', { flow: 0.6 }); S.add(wire);
 
     let port = PORTS[3], loseAck = false, cState = 'CLOSED', sState = 'LISTEN', last = '(none yet)', count = 0;
     let busy = false, timers = [], cSeq = 0, sSeq = 0, dataLeft = 0;
     const m1 = mover(ctx, { key: 'trust', glow: 'trust', size: 0.42 });
     const m2 = mover(ctx, { key: 'text', glow: 'trust', size: 0.3 });
     const lost = flash(ctx, 'alert');
+    const bounce = G.burst('alert', 22); S.add(bounce.mesh);
     const later = (t, fn) => timers.push({ t, fn });
 
     function paintDoors() {
-      PORTS.forEach(p => { const live = busy && p === port && cState === 'ESTABLISHED'; p.door.setKey(p.open ? 'ok' : 'muted'); p.tag.cls(p === port ? (p.open ? 'ok' : 'alert') : 'bare'); if (live) p.door.setKey('trust'); });
+      PORTS.forEach(p => { const live = busy && p === port && cState === 'ESTABLISHED'; p.door.setKey(p.open ? 'ok' : 'muted'); p.tag.cls(p === port ? (p.open ? 'ok' : 'alert') : 'bare'); if (live) p.door.setKey('trust'); p.glow.setKey(live ? 'trust' : 'ok'); p.glow.setEnergy(live ? 1 : p === port ? 0.45 : 0.1); });
+      wire.setKey(cState === 'ESTABLISHED' && busy ? 'ok' : 'trust');
     }
     function beam(fromClient, label, key, done, opts) {
       const a = fromClient ? client.p.clone().setY(port.y + 0.2) : port.at, b = fromClient ? port.at : client.p.clone().setY(port.y + 0.2);
@@ -570,6 +583,7 @@ CN.register({
       ctx.announce(`Connecting to port ${port.n}, ${port.svc}.`);
       beam(true, `SYN seq=${cSeq}`, 'trust', () => {
         if (!port.open) {
+          bounce.fire(port.at, 'alert', V(-1, 0, 0.6)); ctx.focus(port.at, 0.14);
           later(0.3, () => beam(false, 'RST: nothing here', 'alert', () => {
             cState = 'CLOSED'; busy = false; paintDoors();
             ctx.announce(`Port ${port.n} is closed. The server refused the connection.`);
@@ -597,7 +611,7 @@ CN.register({
       });
     }
     function established() {
-      cState = sState = 'ESTABLISHED'; paintDoors();
+      cState = sState = 'ESTABLISHED'; paintDoors(); ctx.focus(port.at, 0.1);
       ctx.announce(`Connected to port ${port.n}. Data can flow.`);
       dataLeft = 3; later(0.3, sendData);
     }
@@ -609,6 +623,7 @@ CN.register({
     }
     function advance(dt) {
       m1.update(dt); m2.update(dt); lost.update(dt);
+      PORTS.forEach(p => { const to = p.open ? 1 : 0; p.swing = ctx.reduce ? to : p.swing + (to - p.swing) * Math.min(1, dt * 6); p.hinge.rotation.y = -p.swing * 1.9; });
       timers = timers.filter(t => { if ((t.t -= dt) > 0) return true; t.fn(); return false; });
       ctx.readout('port', 'Port', `${port.n} · ${port.svc}`);
       ctx.readout('door', 'That door is', port.open ? 'open (a service is listening)' : 'closed', port.open ? 'ok' : 'alert');
@@ -631,7 +646,7 @@ CN.register({
     });
     makeClock(ctx, advance);
     paintDoors();
-    ctx.fit(narrow ? 11.5 : 19.5, narrow ? 9 : 7.5, V(0.5 * sx, 1.4, 0.4), narrow ? V(0, 0.9, 1) : V(0, 0.6, 1));
+    ctx.fit(narrow ? 11.5 : 19.6, narrow ? 9 : 7.4, V(0.4 * sx, 1.6, 0.4), narrow ? V(0, 0.9, 1) : V(-0.12, 0.42, 1));
   },
   body: `
     <p class="lede">Before your browser and a website exchange a single byte of the page, they shake hands. ${term('tcp', 'TCP')} opens every reliable connection with three short messages, and every connection is aimed at a numbered door called a ${term('port', 'port')}.</p>
@@ -675,16 +690,16 @@ CN.register({
     const you = node(ctx, D.laptop('trust', 1.2), 'trust', -6.6 * sx, 0, { label: 'Your browser', tagCls: 'trust' });
     const site = node(ctx, D.server('trust', 1.1), 'trust', 6.6 * sx, 0, { label: 'shop.example' });
     const A = V(-5.7 * sx, Y, 0), B = V(5.6 * sx, Y, 0);
-    S.add(G.line([A.clone().setY(0.3), B.clone().setY(0.3)], 'trust', { width: 1.4 }));
+    S.add(G.cable([A.clone().setY(0.12), B.clone().setY(0.12)]));
     // the eavesdropper is just another laptop on the same Wi-Fi; the orange octahedron marks it as untrusted
     const eve = node(ctx, D.laptop('threat'), 'threat', 0, -3.4, { tagY: 1.9, label: narrow ? 'Eavesdropper' : 'Eavesdropper on the café Wi-Fi', tagCls: 'threat', bloom: 2.6 });
-    S.add(G.line([eve.p.clone().setY(0.3), V(0, 0.3, 0)], 'threat', { width: 1, halo: false }));
+    S.add(G.cable([V(0, 0.12, 0), eve.p.clone().setY(0.12)], 'threat', { flow: 0.8, radius: 0.03 }));
     const eveBadge = G.wire(new T.OctahedronGeometry(0.22), 'threat', { fill: 'surface' }); eveBadge.position.set(0, eve.h + 0.35, -3.4); S.add(eveBadge);
-    const sees = ctx.tag('Sees: nothing yet', V(0, 0.05, -1.7), 'threat');
+    const sees = ctx.tag('Sees: nothing yet', V(0, 0.05, 1.5), 'threat');
     const len = B.x - A.x;
-    const tunnel = G.wire(new T.CylinderGeometry(0.55, 0.55, len, 10, 1, true), 'ok', { fill: 'ok', fillOpacity: 0.1, width: 1 });
-    tunnel.rotation.z = Math.PI / 2; tunnel.position.set((A.x + B.x) / 2, Y, 0); tunnel.visible = false; S.add(tunnel);
-    const lock = ctx.tag('', V(you.p.x, 1.95, 0), '').show(false);
+    const tunnel = G.tunnel(len, 0.52, 'ok'); tunnel.position.set((A.x + B.x) / 2, Y, 0); S.add(tunnel);
+    const padlock = D.padlock('ok', 1.1); padlock.position.set(A.x + (narrow ? 0.9 : 1.6) * sx, 1.75, 0); padlock.visible = false; S.add(padlock);
+    const lock = ctx.tag('', V(A.x + (narrow ? 0.9 : 1.6) * sx, 3.1, 0), '').show(false);
 
     const SITES = {
       real: { host: 'shop.example', cert: 'shop.example', issuer: 'Example Trust CA (fictional)', valid: true, note: 'This is the shop you meant.' },
@@ -720,7 +735,7 @@ CN.register({
             return;
           }
           m.look('ok').tagClass('ok').go([A, B], 6, () => {
-            secure = true; tunnel.visible = true; step = 'Encrypted tunnel ready';
+            secure = true; tunnel.open(); padlock.visible = true; ctx.focus(V(A.x + 2, 1, 0), 0.12); step = 'Encrypted tunnel ready';
             lock.set(`Padlock · ${s.host}`).cls('ok').show(true);
             ctx.announce(`Certificate checked for ${s.host}. The connection is now encrypted.`);
             queue = MSGS.slice(); later(0.3, nextMsg);
@@ -728,17 +743,25 @@ CN.register({
         }, `Certificate: ${s.cert}`);
       }, 'Hello, let’s use TLS');
     }
-    let sniffed = false;
+    let sniffed = false, scrT = 0;
+    // inside the tunnel the words turn to noise; they turn back only at the far end
+    const GLYPHS = '0123456789abcdef#%&*+=?';
+    function scramble(dt) {
+      if (!secure || !m.active || !m._text || ctx.reduce || (scrT -= dt) > 0) return;
+      scrT = 0.12;
+      const k = Math.max(0, Math.min(1, Math.min((m.progress - 0.05) / 0.12, (0.97 - m.progress) / 0.08))), n = Math.round(m._text.length * k);
+      m.tag.el.textContent = [...m._text].map((c, i) => (i < n ? GLYPHS[Math.floor(Math.random() * GLYPHS.length)] : c)).join('');
+    }
     function nextMsg() {
       if (!queue.length) { busy = false; step = 'Sent'; return; }
       const text = queue.shift(); sniffed = false;
       step = `Sending “${text}”`;
       m.look(secure ? 'ok' : 'text', secure ? 'ok' : 'trust').tagClass(secure ? 'ok' : '');
-      m.go([A, B], 4.5, () => later(0.25, nextMsg), secure ? 'sealed' : text);
+      m.go([A, B], 4.5, () => later(0.25, nextMsg), secure && ctx.reduce ? 'sealed' : text);
       m._text = text;
     }
     function advance(dt) {
-      m.update(dt); lost.update(dt);
+      m.update(dt); lost.update(dt); scramble(dt);
       timers = timers.filter(t => { if ((t.t -= dt) > 0) return true; t.fn(); return false; });
       if (m.active && m._text && !sniffed && m.position.x >= 0) {
         sniffed = true;
@@ -756,7 +779,7 @@ CN.register({
       ctx.readout('note', 'Note', https ? s.note : 'Without HTTPS there’s no certificate to check at all.');
     }
     function reset() {
-      secure = false; tunnel.visible = false; lock.show(false); busy = false; timers = []; queue = []; m.hide(); m._text = null;
+      secure = false; tunnel.visible = padlock.visible = false; lock.show(false); busy = false; timers = []; queue = []; m.hide(); m._text = null;
       seen = 'nothing yet'; sees.set('Sees: nothing yet'); certText = '(not checked)'; step = '';
       site.tag.set(SITES[which].host);
     }
@@ -769,7 +792,7 @@ CN.register({
     ], which, v => { which = v; reset(); });
     ui.button('Send messages', sendAll);
     makeClock(ctx, advance);
-    ctx.fit(narrow ? 10.5 : 17, narrow ? 10 : 8.5, V(0, 0.8, -1), narrow ? V(0, 1.4, 1) : V(0, 0.95, 1));
+    ctx.fit(narrow ? 10.5 : 16.4, narrow ? 10 : 7.6, V(0, 0.9, -0.9), narrow ? V(0, 1.4, 1) : V(0, 0.72, 1));
   },
   body: `
     <p class="lede">The padlock in your browser means one specific thing: the connection between you and the named site is encrypted, and the site proved it owns that name. It does <em>not</em> mean the site is honest.</p>
@@ -819,7 +842,7 @@ CN.register({
       tv: { n: node(ctx, Dv.tv(), 'trust', HX, 3, { label: narrow ? 'TV' : 'TV · 192.168.1.12' }), ip: '192.168.1.12', name: 'TV' },
     };
     const router = node(ctx, Dv.router('trust', 1.2), 'trust', RX, 0, { lead: [0, narrow ? 34 : 58], label: narrow ? 'Router' : `Router<br>public ${PUBLIC}`, tagCls: 'trust', bloom: 2.4 });
-    const wall = Dv.firewall('trust', 8.6, 1.2, 0.3); wall.rotation.y = Math.PI / 2;
+    const wall = Dv.firewall('trust', 8.6, 1.4, 0.72); wall.rotation.y = Math.PI / 2;
     wall.position.set(WX, 0, 0); S.add(wall);
     ctx.tag('Firewall', V(WX, 1.6, -3.8), 'bare');
     const SV = {
@@ -828,13 +851,13 @@ CN.register({
     };
     const stranger = node(ctx, Dv.laptop('threat'), 'threat', NX, 3.6, { tagY: 1.9, label: 'Stranger', tagCls: 'threat', bloom: 2.4 });
     const Y = 0.85, RP = V(RX, Y, 0);
-    Object.values(D).forEach(d => S.add(G.line([d.n.p.clone().setY(0.05), RP.clone().setY(0.05)], 'muted', { width: 1, halo: false })));
+    Object.values(D).forEach(d => S.add(G.cable([d.n.p.clone().setY(0.08), RP.clone().setY(0.08)], 'trust', { flow: 0.6 })));
     // the internet: a cloud between your router and everything outside
     const CX = 3.1 * sx, cloud = Dv.cloud('trust', narrow ? 0.8 : 1); cloud.position.set(CX, 0, 0); S.add(cloud);
     ctx.tag('Internet', V(CX, 0.1, 1.3), 'bare');
     const CP = V(CX, Y + 0.3, 0);
-    S.add(G.line([RP.clone().setY(0.05), CP.clone().setY(0.05)], 'muted', { width: 1, halo: false }));
-    [...Object.values(SV).map(s => s.n), stranger].forEach(n => S.add(G.line([CP.clone().setY(0.05), n.p.clone().setY(0.05)], 'muted', { width: 1, halo: false })));
+    S.add(G.cable([RP.clone().setY(0.08), CP.clone().setY(0.08)], 'trust', { flow: 0.8 }));
+    [...Object.values(SV).map(s => s.n), stranger].forEach(n => S.add(G.cable([CP.clone().setY(0.08), n.p.clone().setY(0.08)], n === stranger ? 'threat' : 'trust', { flow: 0.6 })));
     // an orange octahedron floats over anything untrusted (shape as well as colour)
     const badge = G.wire(new T.OctahedronGeometry(0.22), 'threat', { fill: 'surface' }); badge.position.set(NX, stranger.h + 0.35, 3.6); S.add(badge);
 
@@ -865,9 +888,9 @@ CN.register({
     function knock() {
       const m = free();
       m.look('threat', 'threat').tagClass('threat');
-      m.go([at(stranger), CP, V(WX + 0.15, Y, 0)], 5, () => {
+      m.go([at(stranger), CP, V(WX + 0.45, Y, 0)], 5, () => {
         if (!forward) {
-          dropped++; wallHit.at(V(WX + 0.5, 1.4, 0), 'Dropped');
+          dropped++; wallHit.at(V(WX + 0.75, 1.1, 0), 'Dropped', 1.8, V(1.6, 0, 0.3)); wall.hit(V(WX + 0.36, Y, 0)); ctx.focus(V(WX + 0.4, 1, 0), 0.12, 1.6);
           last = `In: unsolicited packet to ${PUBLIC}:22. No table entry, no rule: dropped.`;
           ctx.announce('The firewall dropped the stranger’s packet. Nobody inside asked for it.');
           return;
@@ -898,7 +921,7 @@ CN.register({
     ui.toggle('Forward port 22 to the laptop (risky)', forward, v => { forward = v; wall.setKey(v ? 'threat' : 'trust'); ctx.announce(v ? 'Port 22 now forwards to the laptop.' : 'Port forwarding removed.'); });
     ui.button('Clear NAT table', () => { nat = []; ctx.announce('NAT table cleared.'); }, { ghost: true });
     makeClock(ctx, advance);
-    ctx.fit(narrow ? 12 : 21, narrow ? 12 : 10, V(-0.6 * sx, 0.6, 0.6), narrow ? V(0, 1.6, 1) : V(0, 1.15, 1));
+    ctx.fit(narrow ? 12 : 21.4, narrow ? 12 : 10, V(narrow ? -0.4 : -0.3, 0.5, 0.5), narrow ? V(0, 1.6, 1) : V(0.16, 1, 1));
   },
   body: `
     <p class="lede">Your home network has a front door: the router. Two quiet features there do a lot of protecting. ${term('nat', 'NAT')} lets every device share one public address, and the ${term('firewall', 'firewall')} turns away traffic nobody inside asked for.</p>

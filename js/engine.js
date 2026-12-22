@@ -41,6 +41,7 @@ const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
 let THREE = null, glow = null, renderer = null, camera = null, scene = null;
 let colors = {}, glowAmt = 1, current = null, mounted = null, lastFit = null, stageVisible = true, mountedNarrow = null, remountT = 0;
 const isNarrow = () => { const h = $('stage'); return h.clientWidth / Math.max(h.clientHeight, 1) < 1.25; };
+let post = null, stage = null, tier = 'low', slow = 0, lastDef = null;
 let frameFns = [], themeFns = [], resizeFns = [], tags = [];
 
 // ---------- boot ----------
@@ -51,9 +52,9 @@ async function start() {
     THREE = await import('three');
     const [a, b, c, d, e] = await Promise.all(['Line2', 'LineGeometry', 'LineMaterial', 'LineSegments2', 'LineSegmentsGeometry']
       .map(n => import(`three/addons/lines/${n}.js`)));
-    const { makeGlow } = await import('./glow.js');
+    const [{ makeGlow }, { makePost }, { makeStage }] = await Promise.all([import('./glow.js'), import('./post.js'), import('./stage.js')]);
     glow = makeGlow(THREE, { ...a, ...b, ...c, ...d, ...e });
-    initRenderer();
+    initRenderer(makePost, makeStage);
   } catch (err) {
     console.warn('CyberNet: 3D unavailable', err);
     THREE = null;
@@ -70,7 +71,29 @@ function stageMessage(text) {
   m.textContent = text;
 }
 
-function initRenderer() {
+/* 'high' = bloom + reflective floor. Dark theme on a roomy, mouse-driven screen only; phones and Daylight draw
+ * directly, and a machine that can't keep up is moved down for the rest of the visit. ?fx=high|low overrides. */
+const FX = new URLSearchParams(location.search).get('fx');
+const coarse = window.matchMedia('(pointer: coarse)');
+function pickTier() {
+  if (!renderer) return;
+  const can = post && glowAmt > 0.01;
+  const want = !can ? 'low' : FX === 'high' || FX === 'low' ? FX : slow > 1 || coarse.matches || isNarrow() ? 'low' : 'high';
+  tier = want; glow.setPost(want === 'high');
+  glow.setMirror(want === 'high' ? post.mirror : null, want === 'high' ? post.mirrorMatrix : null);
+}
+// three slow stretches in a row: first draw fewer pixels, then drop the extra passes
+let acc = 0, frames = 0;
+function watchSpeed(raw) {
+  if (tier !== 'high' || FX || raw > 0.25) return;
+  acc += raw; if (++frames < 90) return;
+  const avg = acc / frames; acc = frames = 0;
+  if (avg < 0.03) return;
+  slow++;
+  if (slow === 1) { renderer.setPixelRatio(1); resize(); } else pickTier();
+}
+
+function initRenderer(makePost, makeStage) {
   const host = $('stage');
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -78,6 +101,10 @@ function initRenderer() {
   renderer.domElement.tabIndex = -1;
   const m = $('stage-msg'); if (m) m.remove();
   host.appendChild(renderer.domElement);
+  renderer.shadowMap.enabled = true;
+  stage = makeStage(THREE, renderer);
+  // the HDR passes need float render targets; without them the simpler look is used
+  if (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')) post = makePost(THREE, renderer);
   const leads = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); leads.id = 'leads'; leads.setAttribute('class', 'leads'); leads.setAttribute('aria-hidden', 'true');
   host.appendChild(leads);
   const tagLayer = document.createElement('div'); tagLayer.className = 'tags'; tagLayer.id = 'tags'; tagLayer.setAttribute('aria-hidden', 'true');
@@ -98,7 +125,9 @@ function readTokens() {
   });
   glowAmt = parseFloat(cs.getPropertyValue('--glow')) || 0;
   if (!THREE) return;
+  pickTier();
   if (glow) glow.retheme(colors, glowAmt);
+  if (stage && scene) stage.light(scene, glowAmt > 0.01, colors);
   if (renderer) renderer.setClearColor(colors.bg, 1);
   if (scene && scene.fog) scene.fog.color.copy(colors.bg);
   themeFns.forEach(fn => safe(fn, colors));
@@ -110,7 +139,8 @@ function resize() {
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  glow.resize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+  if (post) post.setSize(Math.round(w * renderer.getPixelRatio()), Math.round(h * renderer.getPixelRatio()));
+  pickTier();
   if (lastFit) fitCamera(...lastFit);
   resizeFns.forEach(fn => safe(fn, w, h));
   placeTags();
@@ -122,8 +152,8 @@ function fitCamera(w, h, target, dir) {
   lastFit = [w, h, target, dir];
   const v = THREE.MathUtils.degToRad(camera.fov) / 2;
   const dist = Math.max((h / 2) / Math.tan(v), (w / 2) / (Math.tan(v) * camera.aspect)) * 1.08;
-  camera.position.copy(target).addScaledVector(dir.clone().normalize(), dist);
-  camera.lookAt(target);
+  stage.setBase(target, dir, dist);
+  stage.move(camera, 0, mq.matches);
 }
 
 // ---------- mounting ----------
@@ -133,6 +163,7 @@ function unmount() {
   if (scene) {
     scene.traverse(o => {
       if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose();
+      if (o.isInstancedMesh) o.dispose();
       const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
       ms.forEach(m => { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); });
     });
@@ -155,9 +186,9 @@ function mount(def) {
   }
   scene = new THREE.Scene();
   glow.setReduce(mq.matches);
-  scene.add(glow.stars());
-  scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-  const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(4, 10, 6); scene.add(dl);
+  scene.add(glow.motes());
+  stage.rig(scene);
+  glow.lamps(scene, coarse.matches || isNarrow() ? 2 : 5);
   camera.position.set(0, 6, 14); camera.lookAt(0, 0, 0);
   mountedNarrow = isNarrow();
   const ctx = makeCtx();
@@ -169,6 +200,19 @@ function mount(def) {
     note(controls, 'This scene failed to load. The lesson text below still applies.');
   }
   readTokens();
+  if (lastDef !== def) { lastDef = def; stage.enter(); } else stage.settle();
+  warmUp();
+}
+
+/* Compile this scene's shaders in the background, then fade it in, so a first visit never freezes the page. */
+let ready = false, warmId = 0;
+function warmUp() {
+  const id = ++warmId, host = $('stage'), go = () => { if (id === warmId && !ready) { ready = true; host.classList.remove('warming'); } };
+  ready = false; host.classList.add('warming');
+  if (tier === 'high') post.bind();
+  renderer.compileAsync(scene, camera).then(go, go);
+  renderer.setRenderTarget(null);
+  setTimeout(go, 8000);
 }
 
 function makeCtx() {
@@ -183,6 +227,8 @@ function makeCtx() {
     onTheme: fn => themeFns.push(fn),
     onResize: fn => resizeFns.push(fn),
     fit: (w, h, target = V(), dir = V(0, 0.75, 1)) => fitCamera(w, h, target, dir),
+    /** Lean the camera towards a key moment for a beat. Ignored for reduced motion. */
+    focus: (p, amount, secs) => stage.focus(p, amount, secs),
     tag(html, pos = V(), cls = '', { lead = null } = {}) {
       const el = document.createElement('div'); el.className = 'tag ' + cls; el.innerHTML = html;
       $('tags').appendChild(el);
@@ -465,14 +511,19 @@ function loop() {
   let last = performance.now(), t = 0;
   function tick(now) {
     requestAnimationFrame(tick);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (document.hidden || !stageVisible || !scene) return;
+    const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+    if (document.hidden || !stageVisible || !scene || !ready) return;
     t += dt; sceneT += dt;
     glow.tick(dt);
     if ((hudT -= dt) <= 0) { hudT = 0.1; $('hud-t').textContent = `T+${sceneT.toFixed(1).padStart(4, '0')}s`; }
     frameFns = frameFns.filter(fn => { try { fn(dt, t); return true; } catch (err) { console.error(err); return false; } });
+    stage.move(camera, dt, mq.matches);
     placeTags();
-    renderer.render(scene, camera);
+    if (tier === 'high') {
+      if (glow.floor) post.reflect(scene, camera, [glow.floor]);
+      post.render(scene, camera);
+    } else renderer.render(scene, camera);
+    watchSpeed(raw);
   }
   requestAnimationFrame(tick);
 }

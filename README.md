@@ -17,7 +17,9 @@ Then open http://localhost:8743.
 - `index.html`: the shell, with a strict CSP and no third-party requests.
 - `css/site.css`: tokens (dark plus Daylight) and layout.
 - `js/engine.js`: the scene registry, routing, nav, renderer, controls, readout and theme.
-- `js/glow.js`: neon line, halo, bloom, grid and trail helpers.
+- `js/glow.js`: the look library (lit materials, cables, floor, trails, shards, cloud).
+- `js/stage.js`: lighting, reflection maps and camera moves.
+- `js/post.js`: bloom and floor reflections, on capable desktops in dark mode. Add `?fx=low` or `?fx=high` to the URL to force a tier.
 - `js/progress.js` and `js/glossary.js` (with `data/glossary.json`): progress stored only in localStorage, and tappable glossary terms.
 - `scenes/catalog.js`: metadata for all 28 days.
 - `scenes/week1.js`: built scenes.

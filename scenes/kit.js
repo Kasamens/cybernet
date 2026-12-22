@@ -41,7 +41,7 @@ export function mover(ctx, { key = 'text', glow = 'trust', size = 0.34, trail = 
   const { glow: G, V } = ctx, S = ctx.scene;
   // every data unit is an envelope, as in network simulators
   const obj = devices(ctx).envelope(key, size / 0.34); obj.visible = false; S.add(obj);
-  const b = G.bloom(glow, size * 3.6, 0.55); b.visible = false; S.add(b);
+  const b = G.bloom(glow, size * 3.6, 0.5); b.visible = false; S.add(b);
   const tr = trail ? G.path(glow) : null; if (tr) S.add(tr.mesh);
   const ring = pulse ? G.pulse(glow) : null; if (ring) S.add(ring.mesh);
   let ringKey = glow;
@@ -81,7 +81,7 @@ export function mover(ctx, { key = 'text', glow = 'trust', size = 0.34, trail = 
 }
 
 /** A labelled wireframe node: returns { obj, p (anchor point), tag, look(key) }. */
-export function node(ctx, shape, key, x, z, { y = 0, label = '', tagCls = '', tagY = 1.4, fill = 'surface', bloom = 0, lead = null } = {}) {
+export function node(ctx, shape, key, x, z, { y = 0, label = '', tagCls = '', tagY = 1.4, fill = 'surface', bloom = 0, lead = null, front = false } = {}) {
   // shape: a device from devices.js (preferred: it looks like the real thing) or a plain geometry
   const { glow: G, V } = ctx;
   let obj, h;
@@ -99,19 +99,21 @@ export function node(ctx, shape, key, x, z, { y = 0, label = '', tagCls = '', ta
   if (bloom) { bl = G.bloom(key, bloom, 0.2); bl.position.set(x, y + h / 2, z); ctx.scene.add(bl); }
   // label floats above the node on a short leader line (HUD style); tagY nudges it further up,
   // lead: [dx, dy] px places it elsewhere (anchored at mid-height when it goes sideways)
-  const side = !!lead;
-  const tag = label ? ctx.tag(label, V(x, y + (side ? h * 0.5 : h), z), tagCls, { lead: lead || [0, -Math.round(14 + (tagY - 1.4) * 20)] }) : null;
+  // front: a short bare label on the floor just in front of the device
+  const side = !!lead, back = obj.userData.back || 0;
+  const tag = !label ? null : front ? ctx.tag(label, V(x, 0.05, z + 1), tagCls) : ctx.tag(label, V(x, y + (side ? h * 0.5 : h), side ? z : z - back), tagCls, { lead: lead || [0, -Math.round(14 + (tagY - 1.4) * 20)] });
   return { obj, tag, h, p: V(x, y + Math.min(h, 1) * 0.6, z), look(k) { obj.setKey(k); if (bl) bl.setKey(k); return this; } };
 }
 
 /** A brief marker (lost, blocked, dropped) that fades after `life` seconds. Call update(dt). */
 export function flash(ctx, key = 'alert') {
   const { THREE: T, glow: G, V } = ctx;
-  const obj = G.wire(new T.OctahedronGeometry(0.42), key, { fill: 'surface' }); obj.visible = false; ctx.scene.add(obj);
+  const shards = G.burst(key); ctx.scene.add(shards.mesh);
+  const obj = G.wire(new T.OctahedronGeometry(0.4), key, { fill: 'surface', idle: 1.6 }); obj.visible = false; ctx.scene.add(obj);
   const tag = ctx.tag('', V(), key).show(false);
   let t = 0;
   return {
-    at(p, text, life = 1.8) { obj.position.copy(p); obj.visible = true; tag.pos.set(p.x, p.y + 0.8, p.z); tag.set(text).show(!!text); t = life; },
+    at(p, text, life = 1.8, dir = null) { shards.fire(p, key, dir); obj.position.copy(p); obj.visible = true; tag.pos.set(p.x, p.y + 0.8, p.z); tag.set(text).show(!!text); t = life; },
     update(dt) { if (t <= 0) return; if (!ctx.reduce) obj.rotation.y += dt * 3; if ((t -= dt) <= 0) { obj.visible = false; tag.show(false); } },
   };
 }
